@@ -1655,6 +1655,35 @@ class TestInterfaceMissingCspReport:
         assert report.fraction_missing_hn_outside == 0.5
 
 
+class TestSiPageNumberStamping:
+    """Tests for portrait vs landscape/case-study page numbering in build_si_merged_pdf."""
+
+    def test_stamp_places_landscape_page_numbers_top_right(self):
+        from pypdf import PageObject, PdfWriter
+        from scripts.build_si_merged_pdf import _stamp_continuous_page_numbers
+
+        writer = PdfWriter()
+        writer.add_page(PageObject.create_blank_page(width=612.0, height=792.0))
+        writer.add_page(PageObject.create_blank_page(width=1152.0, height=668.0))
+
+        _stamp_continuous_page_numbers(writer, top_right_from_page=2)
+
+        p1, p2 = writer.pages[0], writer.pages[1]
+        assert float(p1.mediabox.width) == pytest.approx(612.0)
+        assert float(p1.mediabox.height) == pytest.approx(792.0)
+        assert float(p2.mediabox.width) == pytest.approx(1152.0)
+        assert float(p2.mediabox.height) == pytest.approx(668.0)
+
+        p1_stream = " ".join(p1.get_contents().get_data().decode("latin-1").split())
+        p2_stream = " ".join(p2.get_contents().get_data().decode("latin-1").split())
+        # Portrait page keeps bottom-center footer (y=22) with white patch
+        assert "22 Td (1) Tj" in p1_stream
+        assert "1 1 1 rg" in p1_stream
+        # Landscape case-study page stamps top-right (y = 668 - 20 = 648) with no white patch
+        assert "648 Td (2) Tj" in p2_stream
+        assert "1 1 1 rg" not in p2_stream
+
+
 # --- 7. Integration Test ---
 
 @pytest.mark.integration

@@ -1,6 +1,6 @@
 \documentclass[11pt]{article}
 \input{preamble_fragment}
-\setlength{\parskip}{0.85em}
+\setlength{\parskip}{0.55em}
 \begin{document}
 
 \begin{center}
@@ -140,6 +140,19 @@ residues; E)~the confusion matrix classification projected onto the structure:
 distal CSPs are purple (FP), CSPs in the binding site are green (TP),
 non-CSPs in the binding site are orange (FN), and non-CSPs outside of the
 binding site are blue (TN). Residues without CSP measurements are shown in gray;
-ligands are colored cyan.
+ligands are colored cyan; F)~the pairwise sequence alignment of the apo and holo
+BMRB chemical-shift lists used for CSP calculation, constructed by selecting the
+constant BMRB Seq\_ID offset that maximizes exact canonical amino-acid matches
+(only identical canonical residues are paired for CSPs; shading reflects BLOSUM62
+similarity). Standard one-letter codes denote residues reported in the shift list
+with both backbone amide $^{1}$H and $^{15}$N shifts assigned, except proline
+(\texttt{P}), which is shown as \texttt{P} despite lacking an amide proton. An
+asterisk (\texttt{*}) marks a reported non-proline residue missing amide $^{1}$H,
+$^{15}$N, or both. An \texttt{X} is a register-preserving placeholder for an
+internal Seq\_ID with no reported chemical shifts in that BMRB list (or, rarely,
+a non-standard/modified residue code). A dash (\texttt{-}) indicates either a
+terminal overhang outside the opposing shift list's Seq\_ID range or an
+amino-acid mismatch at the same offset Seq\_ID, where both differing residues are
+shown staggered against gaps so neither is paired for CSPs.
 
 \end{document}

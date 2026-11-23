@@ -230,18 +230,69 @@ def _footer_overlay_page(width: float, height: float, number: int):
     return overlay
 
 
-def _stamp_continuous_page_numbers(writer) -> None:
-    """Number pages 1..N in the footer and set matching PDF page labels."""
+def _top_right_overlay_page(width: float, height: float, number: int):
+    """Blank overlay with a crisp top-right page number (no knockout box needed)."""
+    from pypdf import PageObject
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    overlay = PageObject.create_blank_page(width=width, height=height)
+    font = DictionaryObject()
+    font[NameObject("/Type")] = NameObject("/Font")
+    font[NameObject("/Subtype")] = NameObject("/Type1")
+    font[NameObject("/BaseFont")] = NameObject("/Helvetica")
+    font[NameObject("/Encoding")] = NameObject("/WinAnsiEncoding")
+    fonts = DictionaryObject()
+    fonts[NameObject("/F1")] = font
+    resources = DictionaryObject()
+    resources[NameObject("/Font")] = fonts
+    overlay[NameObject("/Resources")] = resources
+
+    label = str(number)
+    font_size = 12.0
+    text_w = 0.556 * font_size * len(label)
+    x_text = width - 22.0 - text_w
+    y = height - 20.0
+    content = f"BT /F1 {font_size:.1f} Tf 0 0 0 rg {x_text:.2f} {y:.2f} Td ({label}) Tj ET\n"
+    stream = DecodedStreamObject()
+    stream.set_data(content.encode("latin-1"))
+    overlay.replace_contents(stream)
+    return overlay
+
+
+def _stamp_continuous_page_numbers(
+    writer, *, top_right_from_page: int | None = None
+) -> None:
+    """Number pages 1..N and set matching PDF page labels.
+
+    Portrait SI pages use a centered bottom footer; landscape case-study pages
+    (width > height, or page index >= top_right_from_page) place the page number
+    in the top-right header margin so it never overlaps the bottom alignment strip.
+    """
     from pypdf.constants import PageLabelStyle
 
     n_pages = len(writer.pages)
+    n_top_right = 0
     for i, page in enumerate(writer.pages, start=1):
         box = page.mediabox
-        overlay = _footer_overlay_page(float(box.width), float(box.height), i)
+        w, h = float(box.width), float(box.height)
+        use_top_right = (w > h) or (
+            top_right_from_page is not None and i >= top_right_from_page
+        )
+        if use_top_right:
+            overlay = _top_right_overlay_page(w, h, i)
+            n_top_right += 1
+        else:
+            overlay = _footer_overlay_page(w, h, i)
         page.merge_page(overlay)
     if n_pages:
         writer.set_page_label(0, n_pages - 1, style=PageLabelStyle.DECIMAL, start=1)
-    print(f"[SI PDF] Stamped continuous page numbers 1-{n_pages}")
+    if n_top_right:
+        print(
+            f"[SI PDF] Stamped continuous page numbers 1-{n_pages} "
+            f"({n_pages - n_top_right} bottom-center, {n_top_right} top-right)"
+        )
+    else:
+        print(f"[SI PDF] Stamped continuous page numbers 1-{n_pages}")
 
 
 def _build_c_term_pdf(
@@ -481,12 +532,13 @@ def build_supplemental_information(
     for page in c_reader.pages:
         writer.add_page(page)
 
+    case_start_page = len(writer.pages) + 1
     case_reader = PdfReader(str(case_pdf))
     print(f"[SI PDF] Appending {case_pdf.name} ({len(case_reader.pages)} pages)")
     for page in case_reader.pages:
         writer.add_page(page)
 
-    _stamp_continuous_page_numbers(writer)
+    _stamp_continuous_page_numbers(writer, top_right_from_page=case_start_page)
 
     merged = si_dir / COMBINED_OUT
     with merged.open("wb") as f:

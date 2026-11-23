@@ -78,6 +78,14 @@ def _prepare_page(png_path: Path, *, max_width: int) -> Image.Image:
     return im
 
 
+def _holo_pdb_sort_key(row: Dict[str, str]) -> Tuple[str, Tuple[int, object]]:
+    """Ascending case-insensitive alphanumeric key by holo_pdb, then apo_bmrb."""
+    holo = (row.get("holo_pdb") or "").strip().upper()
+    apo = (row.get("apo_bmrb") or "").strip()
+    apo_key: Tuple[int, object] = (0, int(apo)) if apo.isdigit() else (1, apo)
+    return (holo, apo_key)
+
+
 def build_pdf_for_csv(
     csv_path: Path,
     out_pdf: Path,
@@ -85,9 +93,13 @@ def build_pdf_for_csv(
     repo: Path,
     search_roots: Sequence[str],
     max_width: int,
+    sort_by_holo_pdb: bool = True,
 ) -> Tuple[int, int, List[str]]:
     with csv_path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
+
+    if sort_by_holo_pdb:
+        rows.sort(key=_holo_pdb_sort_key)
 
     pages: List[Image.Image] = []
     missing: List[str] = []
@@ -137,6 +149,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default=2400,
         help="Downscale pages wider than this (pixels) before PDF write",
     )
+    ap.add_argument(
+        "--no-sort",
+        action="store_true",
+        help="Preserve CSV row order instead of sorting ascending by holo_pdb",
+    )
     args = ap.parse_args(list(argv) if argv is not None else None)
 
     csv_paths = [Path(p) for p in (args.csv or DEFAULT_CSVS)]
@@ -157,6 +174,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 repo=_REPO,
                 search_roots=search_roots,
                 max_width=args.max_width,
+                sort_by_holo_pdb=not args.no_sort,
             )
         except Exception as exc:
             print(f"ERROR: {csv_path}: {exc}", file=sys.stderr)

@@ -345,6 +345,18 @@ def compose_case_study_3_figure(
         fontweight="bold",
         pad=6,
     )
+    ax_aln.annotate(
+        "F.",
+        xy=(0.0, 1.0),
+        xycoords="axes fraction",
+        xytext=(-19, 6),
+        textcoords="offset points",
+        ha="left",
+        va="bottom",
+        fontsize=18,
+        fontweight="bold",
+        color="black",
+    )
 
     fig.savefig(output_path, dpi=300, bbox_inches="tight")
     plt.close(fig)
@@ -540,6 +552,40 @@ def write_one_slide_pptx(png_path: str, pptx_path: str) -> str:
     return pptx_path
 
 
+def _batch_worker_job(task: tuple) -> tuple[str, bool, str]:
+    (
+        label,
+        target_str,
+        holo_pdb,
+        apo_bmrb,
+        holo_bmrb,
+        apo_pdb,
+        cs_dir,
+        do_fetch,
+        panel_search,
+        write_pptx,
+    ) = task
+    try:
+        out_png = generate_case_study_3_figure(
+            target_dir=target_str,
+            pdb_id=holo_pdb,
+            apo_bmrb=apo_bmrb,
+            holo_bmrb=holo_bmrb,
+            apo_pdb=apo_pdb or None,
+            view_key=label,
+            reuse_existing_panels=True,
+            cs_dir=cs_dir,
+            do_fetch=do_fetch,
+            panel_search_dirs=panel_search,
+            allow_interactive_view=False,
+        )
+        if write_pptx:
+            write_one_slide_pptx(out_png, str(Path(out_png).with_suffix(".pptx")))
+        return label, True, out_png
+    except Exception as exc:
+        return label, False, str(exc)
+
+
 def _batch_generate_from_csv(
     csv_path: Path,
     *,
@@ -548,8 +594,10 @@ def _batch_generate_from_csv(
     cs_dir: Optional[str],
     do_fetch: bool,
     write_pptx: bool,
+    workers: int = 1,
 ) -> int:
     import csv as _csv
+    from concurrent.futures import ProcessPoolExecutor, as_completed
 
     from scripts.target_resolution import (
         build_resolution_caches,
@@ -564,6 +612,7 @@ def _batch_generate_from_csv(
     n_ok = 0
     n_fail = 0
     failures: List[str] = []
+    tasks: List[tuple] = []
 
     for i, row in enumerate(rows, start=1):
         apo_bmrb = (row.get("apo_bmrb") or "").strip()
@@ -571,7 +620,6 @@ def _batch_generate_from_csv(
         apo_pdb = (row.get("apo_pdb") or "").strip()
         holo_pdb = (row.get("holo_pdb") or "").strip()
         label = canonical_output_dir_name(holo_pdb, apo_bmrb)
-        print(f"\n[CASE_STUDY_3] ({i}/{len(rows)}) {label}")
 
         target = resolve_output_dir_from_csv_row(row, caches=caches)
         if target is None:
@@ -579,7 +627,7 @@ def _batch_generate_from_csv(
         if not target.is_dir():
             n_fail += 1
             failures.append(f"{label}: missing outputs dir {target}")
-            print(f"[CASE_STUDY_3] FAIL: missing outputs dir {target}")
+            print(f"[CASE_STUDY_3] ({i}/{len(rows)}) FAIL: missing outputs dir {target}")
             continue
 
         panel_search = []
@@ -588,29 +636,48 @@ def _batch_generate_from_csv(
             if cand.is_dir():
                 panel_search.append(str(cand))
 
-        try:
-            out_png = generate_case_study_3_figure(
-                target_dir=str(target),
-                pdb_id=holo_pdb,
-                apo_bmrb=apo_bmrb,
-                holo_bmrb=holo_bmrb,
-                apo_pdb=apo_pdb or None,
-                view_key=label,
-                reuse_existing_panels=True,
-                cs_dir=cs_dir,
-                do_fetch=do_fetch,
-                panel_search_dirs=panel_search,
-                allow_interactive_view=False,
+        tasks.append(
+            (
+                label,
+                str(target),
+                holo_pdb,
+                apo_bmrb,
+                holo_bmrb,
+                apo_pdb,
+                cs_dir,
+                do_fetch,
+                panel_search,
+                write_pptx,
             )
-            print(f"[CASE_STUDY_3] Wrote {out_png}")
-            if write_pptx:
-                pptx_path = write_one_slide_pptx(out_png, str(Path(out_png).with_suffix(".pptx")))
-                print(f"[CASE_STUDY_3] Wrote {pptx_path}")
-            n_ok += 1
-        except Exception as exc:
-            n_fail += 1
-            failures.append(f"{label}: {exc}")
-            print(f"[CASE_STUDY_3] FAIL: {exc}")
+        )
+
+    workers = max(1, int(workers or 1))
+    if workers == 1:
+        for i, task in enumerate(tasks, start=1):
+            label = task[0]
+            print(f"\n[CASE_STUDY_3] ({i}/{len(tasks)}) {label}")
+            _, ok, msg = _batch_worker_job(task)
+            if ok:
+                print(f"[CASE_STUDY_3] Wrote {msg}")
+                n_ok += 1
+            else:
+                n_fail += 1
+                failures.append(f"{label}: {msg}")
+                print(f"[CASE_STUDY_3] FAIL: {msg}")
+    else:
+        print(f"[CASE_STUDY_3] Running {len(tasks)} targets across {workers} workers...")
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(_batch_worker_job, t) for t in tasks]
+            for done_idx, fut in enumerate(as_completed(futs), start=1):
+                label, ok, msg = fut.result()
+                if ok:
+                    n_ok += 1
+                    if done_idx % 25 == 0 or done_idx == len(tasks):
+                        print(f"[CASE_STUDY_3] Progress: {done_idx}/{len(tasks)} (ok={n_ok}, fail={n_fail})")
+                else:
+                    n_fail += 1
+                    failures.append(f"{label}: {msg}")
+                    print(f"[CASE_STUDY_3] FAIL ({label}): {msg}")
 
     print(f"\n[CASE_STUDY_3] Batch done: ok={n_ok} fail={n_fail} total={len(rows)}")
     if failures:
@@ -674,6 +741,12 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
         action="store_true",
         help="Do not write companion PPTX (default in batch mode)",
     )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="Parallel worker processes for --csv batch mode (default: 1)",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     if args.csv:
@@ -692,6 +765,7 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 cs_dir=args.cs_dir or None,
                 do_fetch=args.fetch_bmrb,
                 write_pptx=bool(args.pptx) and not args.no_pptx,
+                workers=args.workers,
             )
         )
 
