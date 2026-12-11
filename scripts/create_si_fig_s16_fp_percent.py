@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Create SI Fig. S16: among-significant FP% = 100 × FP/(TP+FP) for two cohorts.
+Create SI Fig. S16: among-significant FP% = 100 × FP/(TP+FP) for four cohorts.
 
 Cohorts (sizes taken from the CSVs at runtime):
+  - identical full-construct receptor sequence ∩ ph0.5 (n=63)
+  - non-identical receptor sequence ∩ ph0.5 (n=72)
   - original pH/temp-matched set (n=135; excludes rematch pairs later
     appended to CSP_UBQ_ph0.5_temp5C.csv)
-  - full CSP_UBQ.csv
+  - full CSP_UBQ.csv (n=243)
 """
 
 from __future__ import annotations
@@ -47,6 +49,8 @@ _PH05_REMATCH_KEYS = frozenset(
 _PH05_N137_CSV = Path("data/CSP_UBQ_ph0.5_temp5C.csv")
 
 DEFAULT_COHORTS: list[tuple[str, Path]] = [
+    ("Identical sequence", Path("data/CSP_UBQ_ph0.5_temp5C_identical_sequence.csv")),
+    ("Non-identical sequence", Path("data/CSP_UBQ_ph0.5_temp5C_non_identical_sequence.csv")),
     ("pH/temp matched", _PH05_N137_CSV),
     ("Full CSPdb", Path("data/CSP_UBQ.csv")),
 ]
