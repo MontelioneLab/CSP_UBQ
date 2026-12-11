@@ -91,8 +91,8 @@ def _draw_confusion_matrix(ax: plt.Axes) -> None:
 
     cells = [
         [("", header_bg, header_fg, "normal"),
-         ("Orthosteric Residue", header_bg, header_fg, "normal"),
-         ("Allosteric Residue", header_bg, header_fg, "normal")],
+         ("Binding Site Residue", header_bg, header_fg, "normal"),
+         ("Distal Residue", header_bg, header_fg, "normal")],
         [("Significant CSP", header_bg, header_fg, "normal"),
          ("True Positive (TP)", classification_colors.TP, cell_fg, "normal"),
          ("False Positive (FP)", classification_colors.FP, cell_fg, "normal")],
