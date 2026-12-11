@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """
-Create SI Fig. S16: among-significant FP% = 100 × FP/(TP+FP) for four cohorts.
+Create SI Fig. S16: among-significant FP% = 100 × FP/(TP+FP) for two cohorts.
 
 Cohorts (sizes taken from the CSVs at runtime):
-  - ideal sequence-match ∩ ph0.5
-  - non-ideal sequence-match ∩ ph0.5
-  - original pH/temp-matched set (n=136; excludes rematch pairs later
+  - original pH/temp-matched set (n=135; excludes rematch pairs later
     appended to CSP_UBQ_ph0.5_temp5C.csv)
   - full CSP_UBQ.csv
 """
@@ -49,8 +47,6 @@ _PH05_REMATCH_KEYS = frozenset(
 _PH05_N137_CSV = Path("data/CSP_UBQ_ph0.5_temp5C.csv")
 
 DEFAULT_COHORTS: list[tuple[str, Path]] = [
-    ("Ideal sequence match", Path("data/CSP_UBQ_ph0.5_temp5C_ideal_sequence_match.csv")),
-    ("Non-ideal sequence match", Path("data/CSP_UBQ_ph0.5_temp5C_non_ideal_sequence_match.csv")),
     ("pH/temp matched", _PH05_N137_CSV),
     ("Full CSPdb", Path("data/CSP_UBQ.csv")),
 ]
